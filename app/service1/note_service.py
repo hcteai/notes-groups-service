@@ -1,41 +1,43 @@
+﻿"""Application rules and workflows for notes."""
+
+from __future__ import annotations
+
+from ..crud.note_crud import NoteCRUD
+
+
 class NoteService:
     MAX_CONTENT_LENGTH = 100
 
-    def __init__(self, note_storage):
-        self._storage = note_storage
+    def __init__(self, note_crud: NoteCRUD) -> None:
+        self._crud = note_crud
 
-    def create_note(self, title, content=""):
-        """Create a note. Title is required, content max 100 characters."""
+    def create_note(self, title: str, content: str = ""):
         self._check_fields(title, content)
-        return self._storage.add(title.strip(), content)
+        return self._crud.create(title.strip(), content)
 
     def get_all_notes(self):
-        return self._storage.get_all()
+        return self._crud.get_all()
 
     def view_note(self, note_id):
-        """Return a note and add one to its view count."""
         note = self.find_note(note_id)
-        note.add_view()
-        return note
+        viewed_note = self._crud.increment_views(note.id)
+        if viewed_note is None:
+            raise ValueError(f"Note {note_id} not found.")
+        return viewed_note
 
     def edit_note(self, note_id, title=None, content=None):
-        """Change title and/or content. Pass None to keep a value unchanged."""
         note = self.find_note(note_id)
-
         new_title = note.title if title is None else title
         new_content = note.content if content is None else content
         self._check_fields(new_title, new_content)
-
-        note.title = new_title.strip()
-        note.content = new_content
-        return note
+        return self._crud.update(note_id, new_title.strip(), new_content)
 
     def delete_note(self, note_id):
-        if not self._storage.delete(note_id):
+        if not self._crud.delete(note_id):
             raise ValueError(f"Note {note_id} not found.")
 
     def find_note(self, note_id):
-        note = self._storage.get(note_id)
+        note = self._crud.get(note_id)
         if note is None:
             raise ValueError(f"Note {note_id} not found.")
         return note

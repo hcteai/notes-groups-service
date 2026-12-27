@@ -1,17 +1,24 @@
+﻿"""Application rules and workflows for groups."""
+
+from __future__ import annotations
+
+from ..crud.group_crud import GroupCRUD
+from ..crud.note_crud import NoteCRUD
+
+
 class GroupService:
     MAX_GROUP_NAME_LENGTH = 50
 
-    def __init__(self, group_storage, note_storage):
-        self._groups = group_storage
-        self._notes = note_storage
+    def __init__(self, group_crud: GroupCRUD, note_crud: NoteCRUD) -> None:
+        self._groups = group_crud
+        self._notes = note_crud
 
-    def create_group(self, name):
-        """Create a uniquely named group for notes."""
+    def create_group(self, name: str):
         self._check_group_name(name)
         normalized_name = name.strip()
         if any(g.name == normalized_name for g in self._groups.get_all()):
             raise ValueError(f"Group '{normalized_name}' already exists.")
-        return self._groups.add(normalized_name)
+        return self._groups.create(normalized_name)
 
     def get_all_groups(self):
         return self._groups.get_all()
@@ -30,20 +37,22 @@ class GroupService:
         group = self.find_group(group_id)
         if self._notes.get(note_id) is None:
             raise ValueError(f"Note {note_id} not found.")
-        if not group.add_note(note_id):
+        if note_id in group.note_ids:
             raise ValueError(f"Note {note_id} is already in group {group_id}.")
-        return group
+        return self._groups.add_note(group_id, note_id)
 
     def remove_note(self, group_id, note_id):
-        group = self.find_group(group_id)
-        if not group.remove_note(note_id):
+        self.find_group(group_id)
+        if self._groups.remove_note(group_id, note_id) is None:
             raise ValueError(f"Note {note_id} is not in group {group_id}.")
-        return group
+        return self.find_group(group_id)
 
     def get_group_notes(self, group_id):
         group = self.find_group(group_id)
-        notes = (self._notes.get(note_id) for note_id in group.note_ids)
-        return [note for note in notes if note is not None]
+        return [
+            note for note_id in group.note_ids
+            if (note := self._notes.get(note_id)) is not None
+        ]
 
     def _check_group_name(self, name):
         if not name or not name.strip():
